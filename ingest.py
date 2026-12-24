@@ -54,9 +54,12 @@ def seed_users(conn) -> None:
     pw = os.environ.get("SEED_PASSWORD", "")
     if not pw:
         raise RuntimeError("SEED_PASSWORD가 설정되지 않았습니다 (.env 확인).")
+    admin_pw = os.environ.get("ADMIN_PASSWORD", "")
+    if not admin_pw or admin_pw == pw:
+        raise RuntimeError("ADMIN_PASSWORD가 없거나 SEED_PASSWORD와 같습니다 (.env 확인).")
     for username, role, dept in [("admin", "admin", "hr"), ("alice", "member", "hr"),
                                  ("bob", "member", "dev"), ("carol", "member", "sales")]:
-        auth.create_user(conn, username, pw, role, dept)
+        auth.create_user(conn, username, admin_pw if role == "admin" else pw, role, dept)
 
 
 def main() -> None:

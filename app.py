@@ -6,7 +6,7 @@ import streamlit as st
 
 import auth
 import db
-import rag
+import session
 from access import AccessContext, context_from_token
 
 COOKIE = "access_token"
@@ -56,7 +56,6 @@ def login_form() -> None:
         return
     token = auth.issue_token(user, ttl_minutes=TTL_MIN)
     st.session_state["token"] = token
-    st.session_state["messages"] = []
     st.session_state["pending_cookie"] = token  # written on the next run (rerun would cut it off)
     st.rerun()
 
@@ -69,13 +68,12 @@ def chat(ctx: AccessContext) -> None:
         st.write(f"**부서**: {ctx.dept}")
         if st.button("로그아웃"):
             st.session_state.pop("token", None)
-            st.session_state["messages"] = []
             st.session_state["ignore_cookie"] = True
             st.session_state["pending_delete"] = True
             st.rerun()
     st.title("📄 문서 질의응답")
     st.caption("내가 접근할 수 있는 문서에서만 답합니다.")
-    messages = st.session_state.setdefault("messages", [])
+    messages = session.messages_for(st.session_state, ctx)
     for m in messages:
         with st.chat_message(m["role"]):
             st.write(m["content"])
@@ -85,14 +83,8 @@ def chat(ctx: AccessContext) -> None:
         messages.append({"role": "user", "content": question})
         with st.chat_message("user"):
             st.write(question)
-        conn = db.connect()
-        try:
-            with st.spinner("검색 중..."):
-                text, sources = rag.answer(conn, ctx, question)
-        except Exception as exc:  # show the failure, never a silent empty answer
-            text, sources = f"오류가 발생했습니다: {exc}", []
-        finally:
-            conn.close()
+        with st.spinner("검색 중..."):
+            text, sources = session.ask(ctx, question)
         messages.append({"role": "assistant", "content": text, "sources": sources})
         with st.chat_message("assistant"):
             st.write(text)

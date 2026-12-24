@@ -6,12 +6,12 @@ JWT 로그인으로 사용자의 역할·부서를 확인하고, 그 권한 안�
 ## 실행
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-cp .env.example .env     # DATABASE_URL, JWT_SECRET, SEED_PASSWORD, ANTHROPIC_API_KEY, OPENAI_API_KEY 입력
+cp .env.example .env     # DATABASE_URL, JWT_SECRET, SEED_PASSWORD, ADMIN_PASSWORD, ANTHROPIC_API_KEY, OPENAI_API_KEY 입력
 createdb rbac_rag_poc && createdb rbac_rag_poc_test   # PostgreSQL + pgvector 필요
 .venv/bin/python ingest.py        # 스키마 생성 + 샘플 문서 12개 적재 + 사용자 시드
 .venv/bin/streamlit run app.py
 ```
-시드 사용자(비밀번호는 `.env`의 `SEED_PASSWORD`): `admin`(admin/hr), `alice`(member/hr), `bob`(member/dev), `carol`(member/sales)
+시드 사용자(비밀번호는 `.env`: member는 `SEED_PASSWORD`, admin은 별도 `ADMIN_PASSWORD`): `admin`(admin/hr), `alice`(member/hr), `bob`(member/dev), `carol`(member/sales)
 
 테스트: `.venv/bin/pytest -m "not slow"` (OpenAI 실제 호출 테스트는 `-m slow`)
 
