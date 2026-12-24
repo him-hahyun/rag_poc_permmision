@@ -1,0 +1,12 @@
+streamlit
+extra-streamlit-components
+pyjwt
+bcrypt
+psycopg[binary]
+pgvector
+numpy
+openai
+langgraph
+langchain-anthropic
+python-dotenv
+pytest
