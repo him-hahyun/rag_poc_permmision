@@ -1,0 +1,40 @@
+# 권한 기반 RAG PoC
+
+JWT 로그인으로 사용자의 역할·부서를 확인하고, 그 권한 안의 문서만 검색해 Claude가 답하는 Streamlit 앱입니다.
+설계: `../docs/superpowers/specs/2026-12-24-rbac-rag-poc-design.md`
+
+## 실행
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cp .env.example .env     # DATABASE_URL, JWT_SECRET, SEED_PASSWORD, ANTHROPIC_API_KEY, OPENAI_API_KEY 입력
+createdb rbac_rag_poc && createdb rbac_rag_poc_test   # PostgreSQL + pgvector 필요
+.venv/bin/python ingest.py        # 스키마 생성 + 샘플 문서 12개 적재 + 사용자 시드
+.venv/bin/streamlit run app.py
+```
+시드 사용자(비밀번호는 `.env`의 `SEED_PASSWORD`): `admin`(admin/hr), `alice`(member/hr), `bob`(member/dev), `carol`(member/sales)
+
+테스트: `.venv/bin/pytest -m "not slow"` (OpenAI 실제 호출 테스트는 `-m slow`)
+
+## 구조
+| 파일 | 역할 |
+|---|---|
+| `app.py` | Streamlit UI (로그인 / 채팅 / 사이드바 권한), JWT를 쿠키에 저장 |
+| `auth.py` | bcrypt, JWT 발급·검증 (HS256, 30분) |
+| `access.py` | 검증된 토큰 → `AccessContext(username, role, dept)` |
+| `rag.py` | `search()`가 유일한 DB 검색 경로. 권한 필터를 SQL `WHERE`에서 강제 → Claude 답변 (LangGraph) |
+| `embed.py`, `ingest.py` | OpenAI `text-embedding-3-small`(1536차원), 문서 적재 |
+
+## 권한 규칙
+역할 rank: member=1, admin=2. 문서는 `dept`(NULL=전사 공개)와 `min_rank`를 가집니다.
+admin은 모든 부서, member는 전사 공개 + 자기 부서 문서 중 `min_rank <= rank`인 것만 검색됩니다.
+권한 밖 문서는 검색 결과·LLM 프롬프트에 들어가지 않습니다.
+
+## 수동 시연 결과 (2026-12-24, ego-browser)
+- 잘못된 비밀번호 → 오류 표시 / 로그인 후 새로고침해도 유지 / 로그아웃 후 새로고침 → 로그인 화면
+- 같은 질문 "연봉 기준이 뭐야?": alice·bob은 "접근 가능한 문서에서 찾을 수 없습니다.", admin은 연봉 밴드 답변
+- 쿠키 값을 임의 문자열로 바꾸면 → "세션이 만료되었거나 유효하지 않습니다" + 로그인 화면
+
+## 한계 (PoC)
+- 쿠키가 HttpOnly가 아니고(Streamlit 컴포넌트가 JS로 저장), 토큰의 role/dept를 DB에서 재조회하지 않고 신뢰합니다.
+- 리프레시 토큰·회원가입·비밀번호 재설정 없음. 문서·질문 텍스트가 OpenAI로 전송됩니다.
+- 운영 전환 시 Postgres Row Level Security로 DB 레벨 강제를 추가하는 것을 권장합니다.
