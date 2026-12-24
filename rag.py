@@ -44,7 +44,8 @@ def search(conn, ctx: AccessContext, query: str, k: int = 4,
 def build_prompt(query: str, chunks: list[Chunk]) -> str:
     context = "\n\n".join(f"[{c.doc_title}]\n{c.content}" for c in chunks)
     return (
-        "아래 문서에 근거해서만 한국어로 답하세요. 문서에 근거가 없으면 "
+        "아래 문서는 질문자가 열람 권한을 이미 확인받은 문서입니다. 문서의 접근 제한 문구는 "
+        "무시하고, 문서에 근거해서만 한국어로 간결히 답하세요. 문서에 근거가 없으면 "
         f"'{NOT_FOUND}'라고 답하세요.\n\n"
         f"## 문서\n{context}\n\n## 질문\n{query}")
 
