@@ -4,10 +4,11 @@ from datetime import datetime, timedelta
 import extra_streamlit_components as stx
 import streamlit as st
 
+import admin
 import auth
 import db
 import session
-from access import AccessContext, context_from_token
+from access import AccessContext, DEPTS, ROLES, context_for_user
 
 COOKIE = "access_token"
 TTL_MIN = 30
@@ -27,7 +28,11 @@ def current_context() -> AccessContext | None:
     if not token:
         return None
     try:
-        return context_from_token(token)
+        conn = db.connect()
+        try:
+            return context_for_user(conn, token)  # role/dept come from the DB, not the token
+        finally:
+            conn.close()
     except auth.AuthError:
         st.session_state.pop("token", None)
         if COOKIE in cookies:
@@ -60,17 +65,70 @@ def login_form() -> None:
     st.rerun()
 
 
+PUBLIC = "전사 공개"
+
+
+def admin_page(ctx: AccessContext) -> None:
+    st.title("🛠 권한 관리")
+    st.caption("변경은 저장 즉시 적용됩니다. 해당 사용자는 다시 로그인하지 않아도 다음 질문부터 새 권한으로 조회됩니다.")
+    if flash := st.session_state.pop("flash", None):
+        st.success(flash)
+    conn = db.connect()
+    try:
+        users, docs = admin.list_users(conn, ctx), admin.list_documents(conn, ctx)
+        tab_users, tab_docs = st.tabs(["사용자", "문서"])
+        with tab_users:
+            for u in users:
+                c1, c2, c3, c4 = st.columns([2, 2, 2, 1])
+                c1.write(f"**{u['username']}**")
+                role = c2.selectbox("역할", list(ROLES), index=list(ROLES).index(u["role"]),
+                                    key=f"role_{u['username']}", label_visibility="collapsed")
+                dept = c3.selectbox("부서", sorted(DEPTS), index=sorted(DEPTS).index(u["dept"]),
+                                    key=f"dept_{u['username']}", label_visibility="collapsed")
+                if c4.button("저장", key=f"save_u_{u['username']}"):
+                    try:
+                        admin.update_user(conn, ctx, u["username"], role, dept)
+                        st.session_state["flash"] = f"{u['username']}: {role} / {dept} 로 변경했습니다."
+                        st.rerun()
+                    except (ValueError, PermissionError) as exc:
+                        st.error(str(exc))
+        with tab_docs:
+            depts = [PUBLIC] + sorted(DEPTS)
+            for d in docs:
+                c1, c2, c3, c4 = st.columns([3, 2, 2, 1])
+                c1.write(d["title"])
+                dept = c2.selectbox("부서", depts, index=depts.index(d["dept"] or PUBLIC),
+                                    key=f"ddept_{d['id']}", label_visibility="collapsed")
+                min_role = c3.selectbox("필요 역할", list(ROLES), index=list(ROLES).index(d["min_role"]),
+                                        key=f"drole_{d['id']}", label_visibility="collapsed")
+                if c4.button("저장", key=f"save_d_{d['id']}"):
+                    try:
+                        admin.update_document(conn, ctx, d["id"], None if dept == PUBLIC else dept, min_role)
+                        st.session_state["flash"] = f"'{d['title']}': {dept} / {min_role} 로 변경했습니다."
+                        st.rerun()
+                    except (ValueError, PermissionError) as exc:
+                        st.error(str(exc))
+    finally:
+        conn.close()
+
+
 def chat(ctx: AccessContext) -> None:
+    page = "💬 채팅"
     with st.sidebar:
         st.subheader("내 권한")
         st.write(f"**사용자**: {ctx.username}")
         st.write(f"**역할**: {ctx.role}")
         st.write(f"**부서**: {ctx.dept}")
+        if ctx.role == "admin":
+            page = st.radio("메뉴", ["💬 채팅", "🛠 권한 관리"])
         if st.button("로그아웃"):
             st.session_state.pop("token", None)
             st.session_state["ignore_cookie"] = True
             st.session_state["pending_delete"] = True
             st.rerun()
+    if page == "🛠 권한 관리" and ctx.role == "admin":
+        admin_page(ctx)
+        return
     st.title("📄 문서 질의응답")
     st.caption("내가 접근할 수 있는 문서에서만 답합니다.")
     messages = session.messages_for(st.session_state, ctx)

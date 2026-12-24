@@ -21,6 +21,8 @@ createdb rbac_rag_poc && createdb rbac_rag_poc_test   # PostgreSQL + pgvector �
 | `app.py` | Streamlit UI (로그인 / 채팅 / 사이드바 권한), JWT를 쿠키에 저장 |
 | `auth.py` | bcrypt, JWT 발급·검증 (HS256, 30분) |
 | `access.py` | 검증된 토큰 → `AccessContext(username, role, dept)` |
+| `admin.py` | 관리자 전용 권한 관리(사용자 역할·부서, 문서 부서·필요 역할). 모든 함수가 actor를 다시 확인 |
+| `session.py` | 신원에 묶인 채팅 기록, 오류 메시지 은닉 |
 | `rag.py` | `search()`가 유일한 DB 검색 경로. 권한 필터를 SQL `WHERE`에서 강제 → Claude 답변 (LangGraph) |
 | `embed.py`, `ingest.py` | OpenAI `text-embedding-3-small`(1536차원), 문서 적재 |
 
@@ -34,7 +36,13 @@ admin은 모든 부서, member는 전사 공개 + 자기 부서 문서 중 `min_
 - 같은 질문 "연봉 기준이 뭐야?": alice·bob은 "접근 가능한 문서에서 찾을 수 없습니다.", admin은 연봉 밴드 답변
 - 쿠키 값을 임의 문자열로 바꾸면 → "세션이 만료되었거나 유효하지 않습니다" + 로그인 화면
 
+## 권한 관리 화면
+admin으로 로그인하면 사이드바 메뉴에 `🛠 권한 관리`가 보입니다(member에게는 보이지 않고 서버에서도 거부).
+사용자 탭에서 역할·부서를, 문서 탭에서 문서의 부서(전사 공개 포함)와 필요 역할을 바꾸고 저장하면 즉시 적용됩니다.
+요청마다 토큰으로 사용자를 식별한 뒤 역할·부서는 **DB의 현재 값**을 읽으므로 재로그인이 필요 없습니다. 자기 자신의 admin 권한은 내릴 수 없습니다.
+수동 확인(2026-12-24): alice를 hr→dev로 바꾸자 dev 배포 문서만 답하고 hr 연차 문서는 답하지 못함 / 로그인 상태에서 권한을 바꿔도 재로그인 없이 반영.
+
 ## 한계 (PoC)
-- 쿠키가 HttpOnly가 아니고(Streamlit 컴포넌트가 JS로 저장), 토큰의 role/dept를 DB에서 재조회하지 않고 신뢰합니다.
+- 쿠키가 HttpOnly가 아니고(Streamlit 컴포넌트가 JS로 저장), 토큰은 서버에서 폐기할 수 없고 만료(30분)까지 유효합니다(권한은 매 요청 DB에서 읽음).
 - 리프레시 토큰·회원가입·비밀번호 재설정 없음. 문서·질문 텍스트가 OpenAI로 전송됩니다.
 - 운영 전환 시 Postgres Row Level Security로 DB 레벨 강제를 추가하는 것을 권장합니다.
