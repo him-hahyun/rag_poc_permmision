@@ -1,7 +1,9 @@
 # 권한 기반 RAG PoC
 
 JWT 로그인으로 사용자의 역할·부서를 확인하고, 그 권한 안의 문서만 검색해 Claude가 답하는 Streamlit 앱입니다.
-설계: `../docs/superpowers/specs/2026-12-24-rbac-rag-poc-design.md`
+설계: [`docs/superpowers/specs/2026-12-24-rbac-rag-poc-design.md`](docs/superpowers/specs/2026-12-24-rbac-rag-poc-design.md) · 구현 계획: [`docs/superpowers/plans/2026-12-24-rbac-rag-poc.md`](docs/superpowers/plans/2026-12-24-rbac-rag-poc.md)
+
+> 요구사항: Python 3.11+, PostgreSQL + pgvector, Anthropic·OpenAI API 키. LLM은 Claude(`claude-haiku-5-5`), 임베딩은 OpenAI `text-embedding-3-small`입니다.
 
 ## 실행
 ```bash
@@ -14,6 +16,12 @@ createdb rbac_rag_poc && createdb rbac_rag_poc_test   # PostgreSQL + pgvector �
 시드 사용자(비밀번호는 `.env`: member는 `SEED_PASSWORD`, admin은 별도 `ADMIN_PASSWORD`): `admin`(admin/hr), `alice`(member/hr), `bob`(member/dev), `carol`(member/sales)
 
 테스트: `.venv/bin/pytest -m "not slow"` (OpenAI 실제 호출 테스트는 `-m slow`)
+
+## 샘플 문서
+`sample_docs/`의 `.md` 12개(인사·개발·영업 부서 문서, 전사 공개 문서, 관리자 전용 문서)가 저장소에 포함돼 있습니다.
+각 파일 맨 위 `title` / `dept`(`hr`·`dev`·`sales`·`all`=전사 공개) / `min_role`(`member`·`admin`) 이 접근 권한이 됩니다.
+문서를 더 시험하려면 같은 형식의 `.md`를 `sample_docs/`에 넣고 `ingest.py`를 다시 실행하세요(다시 실행하면 DB의 문서 목록이 파일 기준으로 초기화되고, 화면에서 바꾼 문서 권한도 파일 값으로 돌아갑니다).
+뉴스 기사 같은 외부 저작물 문서는 저장소에 올리지 않습니다. `sample_docs/*-news-*.md`는 `.gitignore`에 들어 있습니다.
 
 ## 구조
 | 파일 | 역할 |
